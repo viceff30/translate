@@ -155,6 +155,8 @@ let recog = null;
 let activeIndex = -1;
 let utter = null;               // 留住參照，否則 iOS 可能收不到 onend
 let speakingIndex = -1;
+let started = false;            // 目前這句出聲了沒
+let mayStick = false;           // 上一句沒出聲就被中斷，下一句可能被語音引擎吞掉
 
 if (!SR) {
   setStatus('此瀏覽器不支援語音辨識，請用 Chrome（Android）或 Safari（iPhone）開啟', true);
@@ -223,21 +225,26 @@ speakBtns.forEach((btn, i) => {
   });
 });
 
-function speak(text, i) {
+function speak(text, i, isRetry) {
   stopSpeak();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = LANGS[i].speech;
+  u.onstart = () => { if (utter === u) { started = true; mayStick = false; } };
   u.onend = () => { if (utter === u) { resetSpeak(); setStatus('朗讀完成'); } };
   u.onerror = (e) => { if (utter === u) { resetSpeak(); setStatus('朗讀失敗：' + e.error, true); } };
   utter = u;
+  started = false;
   speakingIndex = i;
   speakBtns[i].classList.add('on');
   speakBtns[i].textContent = '⏹ 停止';
   setStatus('正在朗讀 ' + LANGS[i].name + '…');
   speechSynthesis.speak(u);
+  // 可能被吞掉時，一秒沒出聲就重唸一次
+  if (mayStick && !isRetry) setTimeout(() => { if (utter === u && !started) speak(text, i, true); }, 1000);
 }
 
 function stopSpeak() {
+  if (utter && !started) mayStick = true;
   resetSpeak();
   if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
 }
